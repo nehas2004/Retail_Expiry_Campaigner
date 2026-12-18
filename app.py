@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from pydantic import BaseModel, Field, TypeAdapter
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 
 try:
     from dotenv import load_dotenv
@@ -50,7 +50,21 @@ Goals & principles:
 - Prioritise segments with high at_risk_value and stay within remaining_budget.
 - Keep reason_template terse, honour any manager_feedback, and return one entry for EVERY input segment_id."""
 
-engine = create_engine(os.environ.get("DATABASE_URL", "sqlite:///data/store.db"))
+def _get_secret(key: str, default: str = "") -> str:
+    val = os.environ.get(key, "").strip()
+    if val:
+        return val
+    try:
+        return str(st.secrets[key]).strip()
+    except Exception:
+        return default
+
+os.makedirs("data", exist_ok=True)
+_db_url = _get_secret("DATABASE_URL", "sqlite:///data/store.db")
+os.environ.setdefault("DATABASE_URL", _db_url)
+engine = create_engine(_db_url)
+if not inspect(engine).has_table("products"):
+    import seed  # auto-seed fresh cloud/local deployments
 
 def load_data(table: str) -> pd.DataFrame:
     return pd.read_sql(f"SELECT * FROM {table}", engine)
@@ -180,7 +194,7 @@ def decide_segments(segs: dict, rem_budget: float, use_ai: bool, feedback: str =
     key_hash = hashlib.sha256(json.dumps({"segments": seg_list, "feedback": feedback}, sort_keys=True).encode()).hexdigest()
     if use_ai and key_hash in cache:
         return {d["segment_id"]: SegmentDecision(**d) for d in cache[key_hash]}, False, 0
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    api_key = _get_secret("GEMINI_API_KEY")
     if not use_ai or not api_key:
         return {d.segment_id: d for d in mock_decide(seg_list, feedback)}, True, 0
     genai.configure(api_key=api_key)
