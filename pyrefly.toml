@@ -1,0 +1,3 @@
+python-interpreter-path = "C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python313\\python.exe"
+site-package-path = ["C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\site-packages"]
+preset = "basic"
