@@ -92,12 +92,16 @@ for c in customers:
     c["last_purchase_date"] = max(t["date"] for t in ct)
     c["visits_30d"] = len(ct)
 
-engine = create_engine(os.environ.get("DATABASE_URL", "sqlite:///data/store.db"))
-for name, rows, cols in [
-    ("products", products, ["sku", "name", "category", "cost", "price", "qty", "expiry_date", "min_margin_pct"]),
-    ("customers", customers, ["id", "name", "email", "preferred_channel", "loyalty_tier", "visits_30d", "avg_basket", "last_purchase_date", "fav_categories", "discount_sensitivity", "redemption_rate", "last_offer_date", "typical_cycle_days", "opt_in"]),
-    ("transactions", txns, ["customer_id", "sku", "date", "price_paid", "discount"]),
-    ("campaign_log", [], ["date", "customer", "sku", "strategy", "discount_pct", "reason", "cost", "status"]),
-    ("budget", [{"spent": 0.0}], ["spent"]),
-]:
-    pd.DataFrame(rows, columns=cols).to_sql(name, engine, if_exists="replace", index=False)
+def seed_db(eng=None):
+    target = eng or create_engine(os.environ.get("DATABASE_URL", "sqlite:///data/store.db"))
+    for name, rows, cols in [
+        ("products", products, ["sku", "name", "category", "cost", "price", "qty", "expiry_date", "min_margin_pct"]),
+        ("customers", customers, ["id", "name", "email", "preferred_channel", "loyalty_tier", "visits_30d", "avg_basket", "last_purchase_date", "fav_categories", "discount_sensitivity", "redemption_rate", "last_offer_date", "typical_cycle_days", "opt_in"]),
+        ("transactions", txns, ["customer_id", "sku", "date", "price_paid", "discount"]),
+        ("campaign_log", [], ["date", "customer", "sku", "strategy", "discount_pct", "reason", "cost", "status"]),
+        ("budget", [{"spent": 0.0}], ["spent"]),
+    ]:
+        pd.DataFrame(rows, columns=cols).to_sql(name, target, if_exists="replace", index=False)
+
+if __name__ == "__main__":
+    seed_db()

@@ -60,11 +60,11 @@ def _get_secret(key: str, default: str = "") -> str:
         return default
 
 os.makedirs("data", exist_ok=True)
-_db_url = _get_secret("DATABASE_URL", "sqlite:///data/store.db")
-os.environ.setdefault("DATABASE_URL", _db_url)
+_db_url = st.session_state.get("db_url") or _get_secret("DATABASE_URL", "sqlite:///data/store.db")
 engine = create_engine(_db_url)
 if not inspect(engine).has_table("products"):
-    import seed  # auto-seed fresh cloud/local deployments
+    import seed
+    seed.seed_db(engine)
 
 def load_data(table: str) -> pd.DataFrame:
     return pd.read_sql(f"SELECT * FROM {table}", engine)
@@ -336,6 +336,46 @@ with st.sidebar:
         advance_day()
         st.session_state.pop("campaign", None)
         st.rerun()
+    st.divider()
+    with st.expander("📁 Data & Database", expanded=False):
+        db_in = st.text_input("Database URL", value=_db_url, help="SQLite or PostgreSQL URL (e.g. postgresql://user:pass@host:5432/db)")
+        if st.button("Connect DB", width="stretch"):
+            try:
+                test_eng = create_engine(db_in.strip())
+                with test_eng.connect():
+                    pass
+                if not inspect(test_eng).has_table("products"):
+                    import seed
+                    seed.seed_db(test_eng)
+                st.session_state["db_url"] = db_in.strip()
+                st.session_state.pop("campaign", None)
+                st.session_state.pop("outbox", None)
+                st.rerun()
+            except Exception as exc:
+                st.error(f"DB connection failed: {exc}")
+        req_cols = {
+            "products": {"sku", "name", "category", "cost", "price", "qty", "expiry_date", "min_margin_pct"},
+            "customers": {"id", "name", "email", "preferred_channel", "loyalty_tier", "visits_30d", "avg_basket", "last_purchase_date", "fav_categories", "discount_sensitivity", "redemption_rate", "last_offer_date", "typical_cycle_days", "opt_in"},
+            "transactions": {"customer_id", "sku", "date", "price_paid", "discount"},
+        }
+        up_tbl = st.selectbox("Target table", ["products", "customers", "transactions"])
+        up_file = st.file_uploader("Upload CSV", type=["csv"])
+        if up_file and st.button("Import CSV", width="stretch"):
+            df_up = pd.read_csv(up_file)
+            missing = req_cols[up_tbl] - set(df_up.columns)
+            if missing:
+                st.error(f"Missing columns for {up_tbl}: {sorted(missing)}")
+            else:
+                save_data(df_up, up_tbl)
+                st.session_state.pop("campaign", None)
+                st.success(f"Imported {len(df_up)} rows into {up_tbl}.")
+                st.rerun()
+        if st.button("Reset demo data", width="stretch"):
+            import seed
+            seed.seed_db(engine)
+            st.session_state.pop("campaign", None)
+            st.session_state.pop("outbox", None)
+            st.rerun()
     st.divider()
     st.caption("**Expiry Legend**\n\n🔴 `Today-1d` Urgent\n\n🟠 `2-3d` Soon\n\n🟡 `4-7d` Watch\n\n🟢 `8d+` Safe")
 
